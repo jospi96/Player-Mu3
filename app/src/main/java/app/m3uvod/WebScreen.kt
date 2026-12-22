@@ -33,6 +33,9 @@ object AdBlock {
         "amazon-adsystem.com", "popads.net", "propellerads.com", "exoclick.com", "adsterra.com", "mgid.com", "revcontent.com",
         "smartadserver.com", "advertising.com", "moatads.com", "scorecardresearch.com", "2mdn.net", "teads.tv", "yieldmo.com",
     )
+    // Sui servizi in abbonamento o ufficiali (YouTube, Prime Video) non tocchiamo niente: le loro pubblicità interne restano.
+    private val exempt = listOf("youtube.com", "youtu.be", "primevideo.com", "amazon.com", "amazon.it", "amazon.de", "amazon.co.uk", "amazon.fr", "amazon.es")
+    fun isExempt(topHost: String?): Boolean = topHost != null && exempt.any { topHost == it || topHost.endsWith(".$it") }
     fun isBlocked(host: String?): Boolean = host != null && domains.any { host == it || host.endsWith(".$it") }
 }
 
@@ -49,7 +52,7 @@ fun WebHome(onOpen: (String) -> Unit) {
         item {
             Text("Servizi web", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Si aprono dentro l'app, senza installare altro. I contenuti e gli account restano quelli del servizio, con le sue regole. Pubblicità e popup di terze parti sono bloccati.",
+                "Si aprono dentro l'app, senza installare altro. Accedi sulle pagine ufficiali: l'app non salva le password. Su YouTube e Prime Video le pubblicità del servizio restano. Sugli altri siti sono bloccati pubblicità e popup di terze parti. Se un video non parte (succede con alcuni contenuti protetti), usa il tasto in alto per aprirlo nel browser o nell'app ufficiale.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -78,6 +81,7 @@ fun WebHome(onOpen: (String) -> Unit) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebScreen(startUrl: String, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var view by remember { mutableStateOf<WebView?>(null) }
     var fullscreen by remember { mutableStateOf<View?>(null) }
     var fsCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
@@ -98,6 +102,10 @@ fun WebScreen(startUrl: String, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.Default.Close, "Chiudi", tint = Color.White) }
                 Text(title, Modifier.weight(1f), color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                IconButton({
+                    val u = view?.url ?: startUrl
+                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) }
+                }) { Icon(Icons.Default.OpenInNew, "Apri nel browser o nell'app ufficiale", tint = Color.White) }
                 IconButton({ view?.reload() }) { Icon(Icons.Default.Refresh, "Ricarica", tint = Color.White) }
             }
             if (progress in 1..99) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth())
@@ -113,7 +121,7 @@ fun WebScreen(startUrl: String, onClose: () -> Unit) {
                         CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(wv, true) }
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
-                                if (AdBlock.isBlocked(r.url.host)) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
+                                if (AdBlock.isBlocked(r.url.host) && !AdBlock.isExempt(runCatching { android.net.Uri.parse(v.url).host }.getOrNull())) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
                             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean =
                                 r.url.scheme != "http" && r.url.scheme != "https"
                         }
