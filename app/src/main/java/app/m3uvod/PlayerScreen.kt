@@ -1,6 +1,8 @@
 package app.m3uvod
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
@@ -8,6 +10,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,7 +46,11 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PlayerScreen(e: Entry, store: Store, saved: Progress?, onClose: () -> Unit) {
+fun PlayerScreen(
+    e: Entry, store: Store, saved: Progress?, queue: List<Entry>, panel: Boolean, onPanel: (Boolean) -> Unit,
+    onPick: (Entry) -> Unit, onEnded: () -> Unit, onClose: () -> Unit,
+) {
+    val endedCb by rememberUpdatedState(onEnded)
     val ctx = LocalContext.current
     val live = e.kind == Kind.LIVE
     val item = remember { mediaItemFor(e) }
@@ -51,7 +60,7 @@ fun PlayerScreen(e: Entry, store: Store, saved: Progress?, onClose: () -> Unit) 
     val local = remember {
         buildPlayer(ctx, if (live) Mode.LIVE else Mode.VOD).apply {
             setMediaItem(item)
-            if (!live && saved != null && saved.pos > 5000) seekTo((saved.pos - 3000).coerceAtLeast(0))
+            if (!live && saved != null && saved.pos > 5000 && !isDone(saved)) seekTo((saved.pos - 3000).coerceAtLeast(0))
             prepare(); playWhenReady = true
         }
     }
@@ -61,6 +70,7 @@ fun PlayerScreen(e: Entry, store: Store, saved: Progress?, onClose: () -> Unit) 
 
     BackHandler(enabled = locked) { Toast.makeText(ctx, "Schermo bloccato: tieni premuto il lucchetto", Toast.LENGTH_SHORT).show() }
     BackHandler(enabled = !locked, onBack = onClose)
+    BackHandler(enabled = panel && !locked) { onPanel(false) }
 
     // schermo intero immersivo mentre si guarda
     DisposableEffect(Unit) {
@@ -91,7 +101,13 @@ fun PlayerScreen(e: Entry, store: Store, saved: Progress?, onClose: () -> Unit) 
         val handler = Handler(Looper.getMainLooper())
         val l = object : Player.Listener {
             var tries = 0
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) { tries = 0; err = null } }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) { tries = 0; err = null }
+                if (state == Player.STATE_ENDED && !live && local.duration > 0) {
+                    store.saveProgress(e.url, local.duration, local.duration)
+                    endedCb()
+                }
+            }
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { local.seekToDefaultPosition(); local.prepare(); return }
                 if (tries < 5) {
@@ -129,7 +145,31 @@ fun PlayerScreen(e: Entry, store: Store, saved: Progress?, onClose: () -> Unit) 
                     },
                     modifier = Modifier.size(48.dp),
                 )
+                if (queue.size > 1) IconButton({ onPanel(!panel) }) { Icon(Icons.Default.FormatListBulleted, "Elenco", tint = Color.White) }
+                IconButton({
+                    runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(e.url), "video/*"), "Apri con…")) }
+                        .onFailure { Toast.makeText(ctx, "Nessuna app disponibile", Toast.LENGTH_SHORT).show() }
+                }) { Icon(Icons.Default.OpenInNew, "Apri con un'altra app", tint = Color.White) }
+                IconButton({
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.url), "Condividi link"))
+                }) { Icon(Icons.Default.Share, "Condividi link", tint = Color.White) }
                 IconButton({ locked = true }) { Icon(Icons.Default.Lock, "Blocca schermo", tint = Color.White) }
+            }
+        }
+        if (panel && !locked && queue.size > 1) Column(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(300.dp).background(Color(0xEE0B0D12)).statusBarsPadding().navigationBarsPadding(),
+        ) {
+            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Elenco", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall)
+                IconButton({ onPanel(false) }) { Icon(Icons.Default.Close, "Chiudi elenco", tint = Color.White) }
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(queue.take(500), key = { it.url + it.name }) { q ->
+                    Text(
+                        q.name, color = if (q.url == e.url) Accent else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(q) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
             }
         }
         err?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center).background(Color(0x99000000), MaterialTheme.shapes.small).padding(12.dp)) }

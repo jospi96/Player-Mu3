@@ -12,6 +12,7 @@ data class Entry(
     val season: Int = 0,
     val episode: Int = 0,
     val epTitle: String = "",
+    val src: String = "",
 )
 
 object M3uParser {
@@ -65,3 +66,12 @@ object M3uParser {
         return Entry(name, url, logo, group, Kind.LIVE)
     }
 }
+
+/** Un contenuto si considera concluso oltre il 93% della durata. */
+fun isDone(p: Progress?) = p != null && p.dur > 0 && p.pos >= p.dur * 0.93
+
+/** Episodio successivo della stessa serie (per stagione ed episodio), se esiste. */
+fun nextEpisode(all: List<Entry>, e: Entry): Entry? =
+    all.filter { it.kind == Kind.SERIES && it.show == e.show }
+        .sortedWith(compareBy({ it.season }, { it.episode }))
+        .dropWhile { it.url != e.url }.drop(1).firstOrNull()

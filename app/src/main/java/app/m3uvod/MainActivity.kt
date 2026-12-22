@@ -82,6 +82,9 @@ fun App(store: Store) {
     var playing by remember { mutableStateOf<Entry?>(null) }
     var showSources by remember { mutableStateOf(false) }
     var multiOpen by remember { mutableStateOf(false) }
+    var srcFilter by remember { mutableStateOf("") }
+    var queue by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    var panel by remember { mutableStateOf(false) }
     val multi: SnapshotStateList<Entry> = remember { mutableStateListOf() }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -91,7 +94,7 @@ fun App(store: Store) {
         loading = true; error = null
         val res = withContext(Dispatchers.IO) {
             val all = ArrayList<Entry>(); val errs = ArrayList<String>()
-            for (s in store.sources()) try { all += M3uParser.parse(store.fetch(s)) } catch (e: Exception) { errs += "${s.name}: ${e.message}" }
+            for (s in store.sources()) try { all += M3uParser.parse(store.fetch(s)).map { it.copy(src = s.name) } } catch (e: Exception) { errs += "${s.name}: ${e.message}" }
             all to errs
         }
         entries = res.first; error = res.second.joinToString("\n").ifEmpty { null }; loading = false
@@ -104,23 +107,42 @@ fun App(store: Store) {
         return
     }
     playing?.let { e ->
-        PlayerScreen(e, store, prog[e.url]) { playing = null; prog = store.progress() }
+        key(e.url) {
+            PlayerScreen(
+                e, store, prog[e.url], queue, panel, { panel = it },
+                onPick = { prog = store.progress(); playing = it },
+                onEnded = { if (e.kind == Kind.SERIES) { prog = store.progress(); nextEpisode(entries, e)?.let { playing = it } } },
+                onClose = { playing = null; prog = store.progress() },
+            )
+        }
         return
     }
     if (show != null) BackHandler { show = null; season = null }
 
+    fun start(e: Entry, ctx: List<Entry>) { queue = ctx; playing = e }
     fun toggleMulti(e: Entry) {
         if (multi.any { it.url == e.url }) multi.removeAll { it.url == e.url } else if (multi.size < MAX_MULTI) multi.add(e)
     }
 
     val q = query.trim().lowercase()
-    val base = entries.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.show.lowercase().contains(q) }
+    val srcNames = entries.map { it.src }.filter { it.isNotEmpty() }.distinct().sorted()
+    val base = entries.filter { (srcFilter.isEmpty() || it.src == srcFilter) && (q.isEmpty() || it.name.lowercase().contains(q) || it.show.lowercase().contains(q)) }
     val pool = when (tab) {
         0 -> base.filter { it.kind == Kind.LIVE }
         1 -> base.filter { it.kind == Kind.MOVIE }
         2 -> base.filter { it.kind == Kind.SERIES }
         3 -> base.filter { it.url in favs }
-        else -> base.filter { (prog[it.url]?.pos ?: 0) > 5000 && it.kind != Kind.LIVE }.sortedByDescending { prog[it.url]!!.at }
+        else -> {
+            // Continua: film a metà e, per ogni serie, l'episodio in corso o il successivo se l'ultimo è finito
+            val movies = base.filter { it.kind == Kind.MOVIE && (prog[it.url]?.pos ?: 0) > 5000 && !isDone(prog[it.url]) }
+                .map { it to prog[it.url]!!.at }
+            val shows = base.filter { it.kind == Kind.SERIES && prog[it.url] != null }.groupBy { it.show }.mapNotNull { (_, eps) ->
+                val last = eps.maxByOrNull { prog[it.url]!!.at }!!
+                val at = prog[last.url]!!.at
+                (if (isDone(prog[last.url])) nextEpisode(entries, last) else last)?.let { it to at }
+            }
+            (movies + shows).sortedByDescending { it.second }.map { it.first }
+        }
     }
     val groups = if (tab in 0..2) pool.map { it.group }.filter { it.isNotEmpty() }.distinct().sorted() else emptyList()
     val shown = if (group.isEmpty()) pool else pool.filter { it.group == group }
@@ -152,6 +174,7 @@ fun App(store: Store) {
                         "Tieni premuto un canale per aggiungerlo alla multi-visione (max $MAX_MULTI)",
                         Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     )
+                    if (srcNames.size > 1) GroupPicker(srcNames, srcFilter, "Tutte le liste") { srcFilter = it }
                     if (groups.isNotEmpty() && show == null) GroupPicker(groups, group) { group = it }
 
                     when {
@@ -182,15 +205,16 @@ fun App(store: Store) {
                             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(seasons) { x -> FilterChip(x == s, { season = x }, { Text("Stagione $x") }) }
                             }
-                            EntryList(eps.filter { it.season == s }.sortedBy { it.episode }, favs, prog, multi, { favs = store.toggleFav(it.url) }, { playing = it }, ::toggleMulti,
+                            EntryList(eps.filter { it.season == s }.sortedBy { it.episode }, favs, prog, multi, { favs = store.toggleFav(it.url) },
+                                { start(it, eps.sortedWith(compareBy({ x -> x.season }, { x -> x.episode }))) }, ::toggleMulti,
                                 label = { "E${it.episode}${if (it.epTitle.isNotEmpty()) " · " + it.epTitle else ""}" })
                         }
                         shown.isEmpty() -> Empty("Vuoto")
                         tab == 1 -> PosterGrid(shown.take(400), { it.url }) { e ->
                             val p = prog[e.url]
-                            PosterCard(e, e.name, e.group, fraction(p), e.url in favs, { playing = e }, { favs = store.toggleFav(e.url) })
+                            PosterCard(e, e.name, e.group, fraction(p), e.url in favs, { start(e, shown.take(400)) }, { favs = store.toggleFav(e.url) })
                         }
-                        else -> EntryList(shown.take(400), favs, prog, multi, { favs = store.toggleFav(it.url) }, { playing = it }, ::toggleMulti)
+                        else -> EntryList(shown.take(400), favs, prog, multi, { favs = store.toggleFav(it.url) }, { start(it, shown.take(400)) }, ::toggleMulti)
                     }
                 }
             }
