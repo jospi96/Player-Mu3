@@ -179,7 +179,6 @@ fun WebScreen(startUrl: String, store: Store, onClose: () -> Unit) {
                                 if (sch != "http" && sch != "https") return true
                                 val cur = runCatching { android.net.Uri.parse(v.url ?: startUrl).host }.getOrNull()
                                 if (r.isForMainFrame && (r.isRedirect || !r.hasGesture()) && !AdBlock.sameSite(cur, r.url.host)) {
-                                    android.widget.Toast.makeText(ctx, "Redirect bloccato", android.widget.Toast.LENGTH_SHORT).show()
                                     return true
                                 }
                                 return false
