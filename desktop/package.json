@@ -1,0 +1,22 @@
+{
+  "name": "lettore-m3u",
+  "productName": "Lettore M3U",
+  "version": "1.0.0",
+  "description": "Lettore di liste M3U con VOD",
+  "main": "main.js",
+  "scripts": {
+    "prepare-app": "node prepare.js",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "app.m3uvod.desktop",
+    "productName": "Lettore M3U",
+    "files": ["main.js", "app/**"],
+    "win": { "target": "portable", "artifactName": "lettore-m3u-windows.exe" }
+  }
+}
