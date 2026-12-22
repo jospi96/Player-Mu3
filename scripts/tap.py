@@ -10,12 +10,19 @@ def dump():
 for attempt in range(4):
     out = dump()
     try:
-        nodes = list(ET.parse("/tmp/u.xml").iter("node"))
+        root = ET.parse("/tmp/u.xml").getroot()
+        nodes = list(root.iter("node"))
+        parent = {c: p for p in root.iter() for c in p}
     except Exception as ex:
         print("parse error", ex, out); time.sleep(2); continue
     for n in nodes:
         if want.lower() in (n.get("text", "") + " " + n.get("content-desc", "")).lower():
-            a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+            m = n
+            while m is not None and sum(map(int, re.findall(r"\d+", m.get("bounds", "[0,0][0,0]")))) == 0:
+                m = parent.get(m)
+            if m is None:
+                continue
+            a, b, c, d = map(int, re.findall(r"\d+", m.get("bounds")))
             x, y = str((a + c) // 2), str((b + d) // 2)
             subprocess.run(["adb", "shell", "input", "swipe", x, y, x, y, "900"] if long else ["adb", "shell", "input", "tap", x, y])
             print("tap", want, x, y); sys.exit(0)
