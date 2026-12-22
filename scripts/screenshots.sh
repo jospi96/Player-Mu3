@@ -29,3 +29,4 @@ python3 scripts/tap.py "prova 2" long ; sleep 1
 shot 7a_selezione
 python3 scripts/tap.py "Multi-visione" ; sleep 15; shot 7_multi
 adb logcat -d -s ExoPlayerImplInternal:E HttpDataSource:E > shots/log2.txt 2>&1
+bash scripts/webtest.sh

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagina di prova</title>
+<body style="font:20px sans-serif;padding:12px">
+<h2>PAGINA PROVA</h2>
+<p><a href="other.html">Link esterno</a></p>
+<p><button onclick="window.open('other.html')">Apri popup</button></p>
+<p><div onclick="document.getElementById('out').textContent+=' ANNUNCIO-CLICCATO'" style="background:#fc0;padding:16px">Annuncio finto</div></p>
+<p><select onchange="document.getElementById('out').textContent+=' SELECT='+this.value"><option value="a">Scelta A</option><option value="b">Scelta B</option></select></p>
+<iframe src="frame.html" width="300" height="200" style="border:0"></iframe>
+<p id="out">STATO:</p>
+<script>setTimeout(function(){location.href='other.html'},3000)</script>

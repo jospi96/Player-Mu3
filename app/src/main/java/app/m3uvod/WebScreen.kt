@@ -113,7 +113,8 @@ fun WebHome(store: Store, onOpen: (String) -> Unit) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebScreen(startUrl: String, store: Store, onClose: () -> Unit) {
+fun WebScreen(startUrl: String, store: Store, startLocked: Boolean = false, onClose: () -> Unit) {
+    var linkLock by remember { mutableStateOf(startLocked) }
     var menu by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var view by remember { mutableStateOf<WebView?>(null) }
@@ -136,6 +137,10 @@ fun WebScreen(startUrl: String, store: Store, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.Default.Close, "Chiudi", tint = Color.White) }
                 Text(title, Modifier.weight(1f), color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                IconButton({
+                    linkLock = !linkLock
+                    view?.evaluateJavascript("window.__lbOn=$linkLock", null)
+                }) { Icon(if (linkLock) Icons.Default.Lock else Icons.Default.LockOpen, "Blocca link", tint = if (linkLock) Accent else Color.White) }
                 IconButton({ view?.reload() }) { Icon(Icons.Default.Refresh, "Ricarica", tint = Color.White) }
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Altro", tint = Color.White) }
@@ -171,12 +176,15 @@ fun WebScreen(startUrl: String, store: Store, onClose: () -> Unit) {
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(wv, true) }
                         webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) { v.evaluateJavascript(lockScript(linkLock), null) }
+                            override fun onPageFinished(v: WebView, url: String?) { v.evaluateJavascript(lockScript(linkLock), null) }
                             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                                 if (AdBlock.isBlocked(r.url.host) && !AdBlock.isExempt(runCatching { android.net.Uri.parse(v.url).host }.getOrNull())) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
                             // Redirect verso altri siti bloccati: si passa a un altro sito solo con un tocco dell'utente
                             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                                 val sch = r.url.scheme
                                 if (sch != "http" && sch != "https") return true
+                                if (linkLock && r.isForMainFrame) return true // "Blocca link": la pagina non può cambiare indirizzo
                                 val cur = runCatching { android.net.Uri.parse(v.url ?: startUrl).host }.getOrNull()
                                 if (r.isForMainFrame && (r.isRedirect || !r.hasGesture()) && !AdBlock.sameSite(cur, r.url.host)) {
                                     return true
@@ -218,3 +226,19 @@ fun pinSite(ctx: android.content.Context, title: String, url: String) {
         .setShortLabel(title.take(24)).setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(bmp)).setIntent(i).build()
     androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, info, null)
 }
+
+/**
+ * "Blocca link": quando è attivo, i tocchi sulla pagina vengono ignorati tranne quelli su player video/audio, select e riquadri
+ * di player; i popup (window.open) restano chiusi. I cambi di indirizzo li ferma l'app (shouldOverrideUrlLoading).
+ */
+private fun lockScript(on: Boolean) = """
+(function(){
+ if(window.__lbInit){window.__lbOn=$on;return;}
+ window.__lbInit=true; window.__lbOn=$on;
+ var ok='video,audio,select,option,iframe,object,embed,[class*="player" i],[id*="player" i],[class*="video-js" i],[class*="jwplayer" i],[class*="plyr" i]';
+ function allowed(t){try{return t&&t.closest&&t.closest(ok);}catch(e){return false;}}
+ function stop(e){ if(!window.__lbOn||allowed(e.target)) return; e.preventDefault(); e.stopImmediatePropagation(); }
+ ['click','auxclick','dblclick','contextmenu','submit'].forEach(function(n){document.addEventListener(n,stop,true);});
+ var wo=window.open; window.open=function(){ return window.__lbOn?null:wo.apply(window,arguments); };
+})();
+"""

@@ -57,7 +57,8 @@ class MainActivity : AppCompatActivity() {
                 .memoryCache { MemoryCache.Builder(applicationContext).maxSizePercent(0.12).build() }.build()
         )
         val openUrl = intent.getStringExtra("open_url")
-        setContent { AppTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(Store(applicationContext), openUrl) } } }
+        val openLock = intent.getBooleanExtra("link_lock", false)
+        setContent { AppTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(Store(applicationContext), openUrl, openLock) } } }
     }
 }
 
@@ -70,7 +71,7 @@ private const val MAX_MULTI = 4
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(store: Store, openUrl: String? = null) {
+fun App(store: Store, openUrl: String? = null, openLock: Boolean = false) {
     val ps = remember { PanelState() }
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
@@ -105,7 +106,7 @@ fun App(store: Store, openUrl: String? = null) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    webUrl?.let { u -> WebScreen(u, store) { webUrl = null }; return }
+    webUrl?.let { u -> WebScreen(u, store, openLock) { webUrl = null }; return }
     if (multiOpen && multi.isNotEmpty()) {
         MultiScreen(multi, onRemove = { multi.remove(it) }, onClose = { multiOpen = false })
         return
