@@ -95,7 +95,7 @@ fun PlayerScreen(e: Entry, store: Store, saved: Progress?, onClose: () -> Unit) 
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { local.seekToDefaultPosition(); local.prepare(); return }
                 if (tries < 5) {
-                    tries++; err = "Riconnessione ($tries/5)…"
+                    tries++; err = "Riconnessione ($tries/5)… ${error.errorCodeName}"
                     handler.postDelayed({ local.prepare() }, 1500L * tries)
                 } else err = "Errore di riproduzione: ${error.errorCodeName}"
             }

@@ -21,8 +21,11 @@ python3 scripts/tap.py "Serie" ; sleep 2; shot 3_serie
 python3 scripts/tap.py "Corti Blender" ; sleep 2; shot 4_stagioni
 python3 scripts/tap.py "Elephants" ; sleep 15; shot 5_player
 python3 scripts/tap.py "Blocca schermo" ; sleep 2; shot 6_schermo_bloccato
-adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
-python3 scripts/tap.py "Canali" ; sleep 2
-python3 scripts/tap.py "Flusso di prova" long ; sleep 1
+adb logcat -d -s ExoPlayerImplInternal:E HttpDataSource:E *:F > shots/log.txt 2>&1
+adb shell am force-stop app.m3uvod
+adb shell am start -n app.m3uvod/.MainActivity; sleep 6
+python3 scripts/tap.py "Flusso di prova HLS" long ; sleep 1
 python3 scripts/tap.py "prova 2" long ; sleep 1
+shot 7a_selezione
 python3 scripts/tap.py "Multi-visione" ; sleep 15; shot 7_multi
+adb logcat -d -s ExoPlayerImplInternal:E HttpDataSource:E > shots/log2.txt 2>&1
