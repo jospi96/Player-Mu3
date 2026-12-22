@@ -19,5 +19,9 @@ python3 scripts/tap.py "Film" ; sleep 2; shot 2_film
 python3 scripts/tap.py "Serie" ; sleep 2; shot 3_serie
 python3 scripts/tap.py "Corti Blender" ; sleep 2; shot 4_stagioni
 python3 scripts/tap.py "Elephants" ; sleep 15; shot 5_player
-adb shell input keyevent KEYCODE_BACK; sleep 1
-python3 scripts/tap.py "Film" ; sleep 1; python3 scripts/tap.py "Sintel"; sleep 15; shot 6_player_film
+python3 scripts/tap.py "Blocca schermo" ; sleep 2; shot 6_schermo_bloccato
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+python3 scripts/tap.py "Canali" ; sleep 2
+python3 scripts/tap.py "Flusso di prova" long ; sleep 1
+python3 scripts/tap.py "Cerca" ; sleep 1
+python3 scripts/tap.py "Multi-visione" ; sleep 15; shot 7_multi
