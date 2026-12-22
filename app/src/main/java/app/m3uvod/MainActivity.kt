@@ -39,6 +39,12 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Importazione da intent (utile per prove): --es import_name X --es import_text "#EXTM3U\\n..."
+        intent.getStringExtra("import_text")?.let { t ->
+            val st = Store(applicationContext)
+            val n = intent.getStringExtra("import_name") ?: "Demo"
+            if (st.sources().none { it.name == n }) st.addText(n, t.replace("\\n", "\n"))
+        }
         setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF4F8CFF), background = Color(0xFF0F1115), surface = Color(0xFF1A1D24))) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(Store(applicationContext)) } } }
     }
 }
