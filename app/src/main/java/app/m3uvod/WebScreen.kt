@@ -36,6 +36,21 @@ object AdBlock {
     // Sui servizi in abbonamento o ufficiali (YouTube, Prime Video) non tocchiamo niente: le loro pubblicità interne restano.
     private val exempt = listOf("youtube.com", "youtu.be", "primevideo.com", "amazon.com", "amazon.it", "amazon.de", "amazon.co.uk", "amazon.fr", "amazon.es")
     fun isExempt(topHost: String?): Boolean = topHost != null && exempt.any { topHost == it || topHost.endsWith(".$it") }
+    private val google = setOf("google.com", "youtube.com", "youtu.be", "gstatic.com", "googleusercontent.com", "googlevideo.com", "ytimg.com")
+    private fun base(h: String): String {
+        val p = h.lowercase().split('.')
+        return if (p.size >= 3 && p[p.size - 2].length <= 3 && p.last().length == 2) p.takeLast(3).joinToString(".") else p.takeLast(2).joinToString(".")
+    }
+    private fun family(h: String): String {
+        val b = base(h)
+        return when {
+            b in google -> "google"
+            b.startsWith("amazon.") || b == "primevideo.com" || b == "media-amazon.com" || b == "ssl-images-amazon.com" -> "amazon"
+            else -> b
+        }
+    }
+    /** Stesso sito (o stesso servizio, es. Google/YouTube o Amazon/Prime Video). */
+    fun sameSite(a: String?, b: String?): Boolean = a == null || b == null || family(a) == family(b)
     fun isBlocked(host: String?): Boolean = host != null && domains.any { host == it || host.endsWith(".$it") }
 }
 
@@ -46,8 +61,9 @@ private val SITES = listOf(
 )
 
 @Composable
-fun WebHome(onOpen: (String) -> Unit) {
+fun WebHome(store: Store, onOpen: (String) -> Unit) {
     var custom by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(store.sites()) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Servizi web", style = MaterialTheme.typography.titleMedium)
@@ -68,6 +84,23 @@ fun WebHome(onOpen: (String) -> Unit) {
                 }
             }
         }
+        if (saved.isNotEmpty()) item { Text("I tuoi collegamenti", style = MaterialTheme.typography.titleSmall) }
+        saved.forEach { s ->
+            item {
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium).clickable { onOpen(s.url) }.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Bookmark, null, tint = Accent)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                        Text(s.url, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton({ store.removeSite(s.url); saved = store.sites() }) { Icon(Icons.Default.Delete, "Elimina collegamento") }
+                }
+            }
+        }
         item {
             OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Apri un indirizzo") }, placeholder = { Text("https://…") })
             Button({
@@ -80,7 +113,8 @@ fun WebHome(onOpen: (String) -> Unit) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebScreen(startUrl: String, onClose: () -> Unit) {
+fun WebScreen(startUrl: String, store: Store, onClose: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var view by remember { mutableStateOf<WebView?>(null) }
     var fullscreen by remember { mutableStateOf<View?>(null) }
@@ -102,11 +136,28 @@ fun WebScreen(startUrl: String, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.Default.Close, "Chiudi", tint = Color.White) }
                 Text(title, Modifier.weight(1f), color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                IconButton({
-                    val u = view?.url ?: startUrl
-                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) }
-                }) { Icon(Icons.Default.OpenInNew, "Apri nel browser o nell'app ufficiale", tint = Color.White) }
                 IconButton({ view?.reload() }) { Icon(Icons.Default.Refresh, "Ricarica", tint = Color.White) }
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Altro", tint = Color.White) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Salva nei collegamenti") }, {
+                            menu = false
+                            val u = view?.url ?: startUrl
+                            store.addSite(title.ifBlank { android.net.Uri.parse(u).host ?: u }, u)
+                            android.widget.Toast.makeText(ctx, "Collegamento salvato in Web", android.widget.Toast.LENGTH_SHORT).show()
+                        })
+                        DropdownMenuItem({ Text("Aggiungi alla schermata Home") }, {
+                            menu = false
+                            val u = view?.url ?: startUrl
+                            pinSite(ctx, title.ifBlank { android.net.Uri.parse(u).host ?: u }, u)
+                        })
+                        DropdownMenuItem({ Text("Apri nel browser o nell'app ufficiale") }, {
+                            menu = false
+                            val u = view?.url ?: startUrl
+                            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) }
+                        })
+                    }
+                }
             }
             if (progress in 1..99) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth())
             AndroidView(
@@ -122,8 +173,17 @@ fun WebScreen(startUrl: String, onClose: () -> Unit) {
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                                 if (AdBlock.isBlocked(r.url.host) && !AdBlock.isExempt(runCatching { android.net.Uri.parse(v.url).host }.getOrNull())) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
-                            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean =
-                                r.url.scheme != "http" && r.url.scheme != "https"
+                            // Redirect verso altri siti bloccati: si passa a un altro sito solo con un tocco dell'utente
+                            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                                val sch = r.url.scheme
+                                if (sch != "http" && sch != "https") return true
+                                val cur = runCatching { android.net.Uri.parse(v.url ?: startUrl).host }.getOrNull()
+                                if (r.isForMainFrame && (r.isRedirect || !r.hasGesture()) && !AdBlock.sameSite(cur, r.url.host)) {
+                                    android.widget.Toast.makeText(ctx, "Redirect bloccato", android.widget.Toast.LENGTH_SHORT).show()
+                                    return true
+                                }
+                                return false
+                            }
                         }
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(v: WebView, p: Int) { progress = p }
@@ -141,4 +201,21 @@ fun WebScreen(startUrl: String, onClose: () -> Unit) {
         }
         fullscreen?.let { fv -> AndroidView({ fv }, Modifier.fillMaxSize().background(Color.Black)) }
     }
+}
+
+/** Crea un collegamento sulla schermata Home che apre direttamente il sito nel browser integrato. */
+fun pinSite(ctx: android.content.Context, title: String, url: String) {
+    if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) {
+        android.widget.Toast.makeText(ctx, "Il launcher non supporta i collegamenti", android.widget.Toast.LENGTH_SHORT).show(); return
+    }
+    val bmp = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.color = 0xFF6EA8FF.toInt(); c.drawCircle(96f, 96f, 96f, paint)
+    paint.color = 0xFF0B0D12.toInt(); paint.textSize = 100f; paint.textAlign = android.graphics.Paint.Align.CENTER; paint.isFakeBoldText = true
+    c.drawText((title.firstOrNull() ?: 'W').uppercase(), 96f, 132f, paint)
+    val i = android.content.Intent(ctx, MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW).putExtra("open_url", url)
+    val info = androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, "site_" + url.hashCode())
+        .setShortLabel(title.take(24)).setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(bmp)).setIntent(i).build()
+    androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, info, null)
 }

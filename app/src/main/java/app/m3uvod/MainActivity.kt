@@ -56,7 +56,8 @@ class MainActivity : AppCompatActivity() {
             ImageLoader.Builder(applicationContext).crossfade(false).allowRgb565(true)
                 .memoryCache { MemoryCache.Builder(applicationContext).maxSizePercent(0.12).build() }.build()
         )
-        setContent { AppTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(Store(applicationContext)) } } }
+        val openUrl = intent.getStringExtra("open_url")
+        setContent { AppTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(Store(applicationContext), openUrl) } } }
     }
 }
 
@@ -69,7 +70,8 @@ private const val MAX_MULTI = 4
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(store: Store) {
+fun App(store: Store, openUrl: String? = null) {
+    val ps = remember { PanelState() }
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var favs by remember { mutableStateOf(store.favs()) }
@@ -82,7 +84,7 @@ fun App(store: Store) {
     var playing by remember { mutableStateOf<Entry?>(null) }
     var showSources by remember { mutableStateOf(false) }
     var multiOpen by remember { mutableStateOf(false) }
-    var webUrl by remember { mutableStateOf<String?>(null) }
+    var webUrl by remember { mutableStateOf(openUrl) }
     var srcFilter by remember { mutableStateOf("") }
     var queue by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var panel by remember { mutableStateOf(false) }
@@ -103,7 +105,7 @@ fun App(store: Store) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    webUrl?.let { u -> WebScreen(u) { webUrl = null }; return }
+    webUrl?.let { u -> WebScreen(u, store) { webUrl = null }; return }
     if (multiOpen && multi.isNotEmpty()) {
         MultiScreen(multi, onRemove = { multi.remove(it) }, onClose = { multiOpen = false })
         return
@@ -111,7 +113,7 @@ fun App(store: Store) {
     playing?.let { e ->
         key(e.url) {
             PlayerScreen(
-                e, store, prog[e.url], queue, panel, { panel = it },
+                e, store, prog[e.url], queue, panel, { panel = it }, ps,
                 onPick = { prog = store.progress(); playing = it },
                 onEnded = { if (e.kind == Kind.SERIES) { prog = store.progress(); nextEpisode(entries, e)?.let { playing = it } } },
                 onClose = { playing = null; prog = store.progress() },
@@ -128,7 +130,7 @@ fun App(store: Store) {
 
     val q = query.trim().lowercase()
     val srcNames = entries.map { it.src }.filter { it.isNotEmpty() }.distinct().sorted()
-    val base = entries.filter { (srcFilter.isEmpty() || it.src == srcFilter) && (q.isEmpty() || it.name.lowercase().contains(q) || it.show.lowercase().contains(q)) }
+    val base = entries.filter { (srcFilter.isEmpty() || it.src == srcFilter) && (q.isEmpty() || it.name.lowercase().contains(q) || it.show.lowercase().contains(q) || it.group.lowercase().contains(q)) }
     val pool = when (tab) {
         0 -> base.filter { it.kind == Kind.LIVE }
         1 -> base.filter { it.kind == Kind.MOVIE }
@@ -181,7 +183,7 @@ fun App(store: Store) {
                     if (groups.isNotEmpty() && show == null) GroupPicker(groups, group) { group = it }
 
                     when {
-                        tab == 5 -> WebHome { webUrl = it }
+                        tab == 5 -> WebHome(store) { webUrl = it }
                         !hasSources -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Default.VideoLibrary, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -216,9 +218,9 @@ fun App(store: Store) {
                         shown.isEmpty() -> Empty("Vuoto")
                         tab == 1 -> PosterGrid(shown.take(400), { it.url }) { e ->
                             val p = prog[e.url]
-                            PosterCard(e, e.name, e.group, fraction(p), e.url in favs, { start(e, shown.take(400)) }, { favs = store.toggleFav(e.url) })
+                            PosterCard(e, e.name, e.group, fraction(p), e.url in favs, { start(e, entries.filter { it.kind == Kind.MOVIE && (srcFilter.isEmpty() || it.src == srcFilter) }) }, { favs = store.toggleFav(e.url) })
                         }
-                        else -> EntryList(shown.take(400), favs, prog, multi, { favs = store.toggleFav(it.url) }, { start(it, shown.take(400)) }, ::toggleMulti)
+                        else -> EntryList(shown.take(400), favs, prog, multi, { favs = store.toggleFav(it.url) }, { start(it, if (tab == 0) entries.filter { x -> x.kind == Kind.LIVE && (srcFilter.isEmpty() || x.src == srcFilter) } else shown.take(400)) }, ::toggleMulti)
                     }
                 }
             }

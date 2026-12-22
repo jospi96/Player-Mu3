@@ -44,10 +44,12 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
 import kotlinx.coroutines.delay
 
+class PanelState { var q by mutableStateOf(""); var g by mutableStateOf("") }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlayerScreen(
-    e: Entry, store: Store, saved: Progress?, queue: List<Entry>, panel: Boolean, onPanel: (Boolean) -> Unit,
+    e: Entry, store: Store, saved: Progress?, queue: List<Entry>, panel: Boolean, onPanel: (Boolean) -> Unit, ps: PanelState,
     onPick: (Entry) -> Unit, onEnded: () -> Unit, onClose: () -> Unit,
 ) {
     val endedCb by rememberUpdatedState(onEnded)
@@ -156,19 +158,31 @@ fun PlayerScreen(
                 IconButton({ locked = true }) { Icon(Icons.Default.Lock, "Blocca schermo", tint = Color.White) }
             }
         }
-        if (panel && !locked && queue.size > 1) Column(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(300.dp).background(Color(0xEE0B0D12)).statusBarsPadding().navigationBarsPadding(),
-        ) {
-            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Elenco", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall)
-                IconButton({ onPanel(false) }) { Icon(Icons.Default.Close, "Chiudi elenco", tint = Color.White) }
+        if (panel && !locked && queue.size > 1) {
+            val groups = remember(queue) { queue.map { it.group }.filter { it.isNotEmpty() }.distinct().sorted() }
+            val shownQ = remember(queue, ps.q, ps.g) {
+                val k = ps.q.trim().lowercase()
+                queue.filter { (ps.g.isEmpty() || it.group == ps.g) && (k.isEmpty() || it.name.lowercase().contains(k) || it.group.lowercase().contains(k) || it.show.lowercase().contains(k)) }.take(300)
             }
-            LazyColumn(Modifier.weight(1f)) {
-                items(queue.take(500), key = { it.url + it.name }) { q ->
-                    Text(
-                        q.name, color = if (q.url == e.url) Accent else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(q) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Column(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 360.dp).fillMaxWidth(0.82f)
+                    .background(Color(0xDD0B0D12)).statusBarsPadding().navigationBarsPadding(),
+            ) {
+                Row(Modifier.padding(start = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        ps.q, { ps.q = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Cerca nome o categoria") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) }, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
                     )
+                    IconButton({ onPanel(false) }) { Icon(Icons.Default.Close, "Chiudi elenco", tint = Color.White) }
+                }
+                if (groups.isNotEmpty()) GroupPicker(groups, ps.g) { ps.g = it }
+                LazyColumn(Modifier.weight(1f)) {
+                    items(shownQ, key = { it.url + it.name }) { q ->
+                        Column(Modifier.fillMaxWidth().clickable { onPick(q) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(q.name, color = if (q.url == e.url) Accent else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (q.group.isNotEmpty()) Text(q.group, color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }

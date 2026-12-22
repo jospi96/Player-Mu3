@@ -54,4 +54,18 @@ class Store(private val ctx: Context) {
         o.put(url, JSONObject().put("p", pos).put("d", dur).put("a", System.currentTimeMillis()))
         p.edit().putString("prog", o.toString()).apply()
     }
+
+    data class Site(val name: String, val url: String)
+    fun sites(): List<Site> {
+        val a = JSONArray(p.getString("sites", "[]"))
+        return (0 until a.length()).map { val o = a.getJSONObject(it); Site(o.getString("n"), o.getString("u")) }
+    }
+    fun addSite(name: String, url: String) {
+        val l = sites().filter { it.url != url } + Site(name.ifBlank { url }, url)
+        p.edit().putString("sites", JSONArray(l.map { JSONObject().put("n", it.name).put("u", it.url) }).toString()).apply()
+    }
+    fun removeSite(url: String) {
+        val l = sites().filter { it.url != url }
+        p.edit().putString("sites", JSONArray(l.map { JSONObject().put("n", it.name).put("u", it.url) }).toString()).apply()
+    }
 }
