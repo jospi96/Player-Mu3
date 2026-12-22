@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lettore M3U">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<title>Lettore M3U</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0f1115;--card:#1a1d24;--fg:#e8eaed;--mut:#8b919c;--acc:#4f8cff}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px -apple-system,system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+header{padding:10px 12px;display:flex;gap:8px;align-items:center}
+header input{flex:1;min-width:0}
+input,select,textarea,button{font:inherit;color:var(--fg);background:var(--card);border:1px solid #2c303a;border-radius:10px;padding:10px}
+button{cursor:pointer}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#player{position:sticky;top:0;background:#000;display:none;z-index:5}
+#player video{width:100%;max-height:45vh;background:#000;display:block}
+#now{padding:6px 12px;font-size:14px;color:var(--mut);display:flex;justify-content:space-between;gap:8px}
+#tabs{display:flex;gap:6px;padding:0 12px 8px;overflow-x:auto}
+#tabs button{white-space:nowrap;border-radius:20px;padding:7px 14px}
+#tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#groups{padding:0 12px 8px}#groups select{width:100%}
+main{flex:1;overflow-y:auto;padding:0 12px calc(16px + env(safe-area-inset-bottom))}
+.item{display:flex;align-items:center;gap:12px;padding:10px;background:var(--card);border-radius:12px;margin-bottom:8px}
+.item img,.item .ph{width:46px;height:46px;border-radius:8px;object-fit:cover;background:#2a2e38;flex:none}
+.item .t{flex:1;min-width:0}.item .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.item .t small{color:var(--mut)}
+.bar{height:3px;background:#2c303a;border-radius:2px;margin-top:5px}.bar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.fav{background:none;border:0;font-size:22px;padding:4px 8px;color:var(--mut)}.fav.on{color:#ffc247}
+.empty,.msg{color:var(--mut);text-align:center;padding:30px 10px}
+dialog{background:var(--bg);color:var(--fg);border:1px solid #2c303a;border-radius:16px;width:min(92vw,520px);padding:16px}
+dialog::backdrop{background:#000a}
+dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:14px}
+dialog input,dialog textarea,dialog select{width:100%}
+.row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.pl{display:flex;gap:8px;align-items:center;margin:6px 0}.pl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.back{margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="player"><video id="v" controls playsinline webkit-playsinline autoplay></video>
+<div id="now"><span id="nowt"></span><button id="close" style="padding:2px 10px">✕</button></div></div>
+<header><input id="q" type="search" placeholder="Cerca…"><button id="cfg">☰ Liste</button></header>
+<div id="tabs"></div>
+<div id="groups"></div>
+<main id="list"></main>
+
+<dialog id="dlg">
+<h3 style="margin:0 0 8px">Liste M3U</h3>
+<div id="pls"></div>
+<label>Nome</label><input id="pname" placeholder="La mia lista">
+<label>URL della lista (.m3u / .m3u8)</label><input id="purl" type="url" placeholder="https://…">
+<label>Oppure scegli un file</label><input id="pfile" type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl">
+<label>Oppure incolla il contenuto</label><textarea id="ptext" rows="3"></textarea>
+<div class="row"><button class="pri" id="padd">Aggiungi</button><button id="pclose">Chiudi</button></div>
+<p class="msg" id="pmsg" style="padding:8px 0;text-align:left"></p>
+</dialog>
+
+<script>
+// ---------- storage ----------
+const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let state={tab:'live',group:'',q:'',series:null,season:null};
+let lists=LS('lists',[]);          // [{id,name,url?,text?,date}]
+let favs=new Set(LS('favs',[]));   // url
+let prog=LS('prog',{});            // url -> {t,d}
+let items=[];
+
+// ---------- parser ----------
+function parseM3U(text){
+  const out=[];let cur=null;
+  for(let raw of text.split(/\r?\n/)){
+    const l=raw.trim();if(!l)continue;
+    if(l.startsWith('#EXTINF')){
+      const attrs={};
+      l.replace(/([\w-]+)="([^"]*)"/g,(_,k,v)=>{attrs[k.toLowerCase()]=v});
+      const name=l.slice(l.lastIndexOf(',')+1).trim();
+      cur={name:name||attrs['tvg-name']||'Senza nome',logo:attrs['tvg-logo']||'',group:attrs['group-title']||'',id:attrs['tvg-id']||''};
+    }else if(l.startsWith('#EXTGRP:')){cur=cur||{};cur.group=cur.group||l.slice(8).trim()}
+    else if(l[0]!=='#'){
+      const it=Object.assign({name:l,logo:'',group:'',id:''},cur||{});it.url=l;
+      out.push(classify(it));cur=null;
+    }
+  }
+  return out;
+}
+const SE=/^(.*?)[\s._-]*[\[(]?\bS(?:tagione|eason)?[\s._-]?(\d{1,2})[\s._-]*(?:E|Ep|x)[\s._-]?(\d{1,3})\b[\])]?[\s._:-]*(.*)$/i;
+const SE2=/^(.*?)[\s._-]*\b(\d{1,2})x(\d{1,3})\b[\s._:-]*(.*)$/i;
+function classify(it){
+  const u=it.url.toLowerCase(),g=it.group.toLowerCase();
+  const m=it.name.match(SE)||it.name.match(SE2);
+  if(/\/series\//.test(u)||/\b(serie|series|serial|tv show)/.test(g)||(m&&!/\/live\//.test(u)&&!/\.m3u8?(\?|$)/.test(u)&&true)||(m&&/\b(vod|film|movie)/.test(g)===false&&/\/movie\//.test(u)===false&&!/\b(live|tv|canali)/.test(g)&&m)){
+    if(m){it.type='series';it.show=m[1].replace(/[\s._-]+$/,'').trim()||it.group||'Serie';it.s=+m[2];it.e=+m[3];it.ep=m[4]||'';return it}
+    it.type='series';it.show=it.group||it.name;it.s=1;it.e=0;it.ep=it.name;return it;
+  }
+  if(/\/movie\//.test(u)||/\b(film|movie|vod|cinema)/.test(g)||/\.(mp4|mkv|avi|mov|webm|m4v)(\?|$)/.test(u)){it.type='movie';return it}
+  it.type='live';return it;
+}
+
+// ---------- load ----------
+async function loadAll(){
+  items=[];
+  for(const L of lists){
+    try{
+      let text=L.text;
+      if(!text&&L.url){text=await (await fetch(L.url)).text()}
+      for(const it of parseM3U(text||''))items.push(it);
+    }catch(e){console.warn(L.name,e);$('pmsg')&&0}
+  }
+  render();
+}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------- render ----------
+const TABS=[['live','Canali'],['movie','Film'],['series','Serie'],['fav','★ Preferiti'],['cont','Continua']];
+function render(){
+  $('tabs').innerHTML=TABS.map(([k,n])=>`<button class="${state.tab===k?'on':''}" data-tab="${k}">${n}</button>`).join('');
+  const q=state.q.toLowerCase();
+  let pool=items.filter(i=>(!q||i.name.toLowerCase().includes(q)||(i.show||'').toLowerCase().includes(q)));
+  const L=$('list'),G=$('groups');G.innerHTML='';
+  if(!lists.length){L.innerHTML='<div class="empty">Nessuna lista.<br>Tocca “☰ Liste” per aggiungerne una (URL, file o testo).</div>';return}
+  if(state.tab==='fav')pool=pool.filter(i=>favs.has(i.url));
+  else if(state.tab==='cont')pool=pool.filter(i=>prog[i.url]&&prog[i.url].t>5&&i.type!=='live').sort((a,b)=>prog[b.url].at-prog[a.url].at);
+  else pool=pool.filter(i=>i.type===state.tab);
+  // series drill-down
+  if(state.tab==='series'&&!q){
+    if(state.series){return renderShow(pool.filter(i=>i.show===state.series))}
+    const shows={};pool.forEach(i=>{(shows[i.show]??=[]).push(i)});
+    const groups=[...new Set(pool.map(i=>i.group).filter(Boolean))].sort();
+    groupSel(groups);
+    const names=Object.keys(shows).filter(n=>!state.group||shows[n][0].group===state.group).sort((a,b)=>a.localeCompare(b));
+    L.innerHTML=names.length?names.map(n=>{const e=shows[n];return `<div class="item" data-show="${esc(n)}">${thumb(e[0])}<div class="t"><b>${esc(n)}</b><small>${e.length} episodi</small></div></div>`}).join(''):'<div class="empty">Vuoto</div>';
+    return;
+  }
+  if(['live','movie','series'].includes(state.tab)){
+    const groups=[...new Set(pool.map(i=>i.group).filter(Boolean))].sort();groupSel(groups);
+    if(state.group)pool=pool.filter(i=>i.group===state.group);
+  }
+  const shown=pool.slice(0,300);
+  L.innerHTML=shown.length?shown.map(row).join('')+(pool.length>300?`<div class="msg">Altri ${pool.length-300} risultati: affina la ricerca</div>`:''):'<div class="empty">Vuoto</div>';
+}
+function groupSel(gs){
+  if(!gs.length)return;
+  $('groups').innerHTML=`<select id="gsel"><option value="">Tutte le categorie (${gs.length})</option>${gs.map(g=>`<option ${g===state.group?'selected':''} value="${esc(g)}">${esc(g)}</option>`).join('')}</select>`;
+}
+function thumb(i){return i.logo?`<img loading="lazy" src="${esc(i.logo)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'ph'}))">`:'<div class="ph"></div>'}
+function row(i){
+  const p=prog[i.url],pct=p&&p.d?Math.min(100,p.t/p.d*100):0;
+  const sub=i.type==='series'?`S${i.s} E${i.e} · ${esc(i.show)}`:esc(i.group);
+  return `<div class="item" data-url="${esc(i.url)}">${thumb(i)}<div class="t"><b>${esc(i.name)}</b><small>${sub}</small>${pct>1?`<div class="bar"><i style="width:${pct}%"></i></div>`:''}</div><button class="fav ${favs.has(i.url)?'on':''}" data-fav="${esc(i.url)}">★</button></div>`;
+}
+function renderShow(eps){
+  const seasons=[...new Set(eps.map(e=>e.s))].sort((a,b)=>a-b);
+  const s=state.season??seasons[0];
+  $('groups').innerHTML=`<select id="ssel">${seasons.map(x=>`<option value="${x}" ${x==s?'selected':''}>Stagione ${x}</option>`).join('')}</select>`;
+  const list=eps.filter(e=>e.s==s).sort((a,b)=>a.e-b.e);
+  $('list').innerHTML=`<button class="back" id="back">← ${esc(state.series)}</button>`+list.map(e=>row(Object.assign({},e,{name:`E${e.e}${e.ep?' · '+e.ep:''}`}))).join('');
+}
+
+// ---------- player ----------
+const v=$('v');let hls=null,curUrl=null,lastSave=0;
+async function play(it){
+  curUrl=it.url;$('player').style.display='block';$('nowt').textContent=it.name;
+  if(hls){hls.destroy();hls=null}
+  const isHls=/\.m3u8?(\?|$)/i.test(it.url)||it.type==='live';
+  if(isHls&&!v.canPlayType('application/vnd.apple.mpegurl')){
+    if(!window.Hls){await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)}).catch(()=>{})}
+    if(window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(it.url);hls.attachMedia(v)}else v.src=it.url;
+  }else v.src=it.url;
+  const p=prog[it.url];
+  if(p&&it.type!=='live'&&p.t>5)v.addEventListener('loadedmetadata',()=>{v.currentTime=Math.max(0,p.t-3)},{once:true});
+  v.play().catch(()=>{});
+}
+v.addEventListener('timeupdate',()=>{
+  if(!curUrl||Date.now()-lastSave<4000||!isFinite(v.duration))return;lastSave=Date.now();
+  const it=items.find(i=>i.url===curUrl);if(!it||it.type==='live')return;
+  prog[curUrl]={t:v.currentTime,d:v.duration,at:Date.now()};save('prog',prog);
+});
+v.addEventListener('error',()=>{$('nowt').textContent='Errore di riproduzione (flusso non raggiungibile o formato non supportato)'});
+$('close').onclick=()=>{v.pause();v.removeAttribute('src');v.load();$('player').style.display='none';curUrl=null};
+
+// ---------- events ----------
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.tab){state.tab=t.dataset.tab;state.group='';state.series=null;state.season=null;return render()}
+  if(t.dataset.fav){favs.has(t.dataset.fav)?favs.delete(t.dataset.fav):favs.add(t.dataset.fav);save('favs',[...favs]);return render()}
+  if(t.id==='back'){state.series=null;state.season=null;return render()}
+  const sh=t.closest('[data-show]');if(sh){state.series=sh.dataset.show;state.season=null;return render()}
+  const it=t.closest('[data-url]');if(it){const x=items.find(i=>i.url===it.dataset.url);if(x)play(x)}
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='gsel'){state.group=e.target.value;render()}
+  if(e.target.id==='ssel'){state.season=+e.target.value;render()}
+});
+let tm;$('q').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{state.q=e.target.value;render()},200)};
+
+// ---------- playlist dialog ----------
+const dlg=$('dlg');
+function drawLists(){
+  $('pls').innerHTML=lists.map(l=>`<div class="pl"><span>${esc(l.name)}</span><button data-del="${l.id}">Elimina</button></div>`).join('')||'<p class="msg" style="padding:4px 0">Nessuna lista salvata</p>';
+}
+$('cfg').onclick=()=>{drawLists();dlg.showModal()};
+$('pclose').onclick=()=>dlg.close();
+$('pls').onclick=async e=>{const id=e.target.dataset.del;if(!id)return;lists=lists.filter(l=>l.id!=id);save('lists',lists);drawLists();await loadAll()};
+$('padd').onclick=async()=>{
+  const msg=$('pmsg');msg.textContent='';
+  const name=$('pname').value.trim()||'Lista '+(lists.length+1);
+  const url=$('purl').value.trim(),file=$('pfile').files[0];let text=$('ptext').value.trim();
+  try{
+    let L={id:Date.now(),name,date:Date.now()};
+    if(file)L.text=await file.text();
+    else if(text)L.text=text;
+    else if(url){const r=await fetch(url);if(!r.ok)throw Error('HTTP '+r.status);const t=await r.text();if(!t.includes('#EXTM3U')&&!t.includes('#EXTINF'))throw Error('Non sembra una lista M3U');L.url=url}
+    else throw Error('Inserisci un URL, un file o del testo');
+    lists.push(L);
+    try{save('lists',lists)}catch{lists.pop();throw Error('Lista troppo grande per la memoria del browser: usa un URL')}
+    ['pname','purl','ptext'].forEach(i=>$(i).value='');$('pfile').value='';
+    msg.textContent='Aggiunta ✓';drawLists();await loadAll();
+  }catch(err){
+    msg.textContent='Errore: '+err.message+(url&&!file&&!text?' — se è un problema CORS, scarica il file e caricalo da “Oppure scegli un file”.':'');
+  }
+};
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+loadAll();
+</script>
+</body>
+</html>
