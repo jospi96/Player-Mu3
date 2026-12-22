@@ -11,7 +11,6 @@ data class Source(val id: Long, val name: String, val url: String?)
 data class Progress(val pos: Long, val dur: Long, val at: Long)
 
 class Store(private val ctx: Context) {
-    companion object { const val DEFAULT_URL = "https://iptv-org.github.io/iptv/countries/it.m3u" }
     private val p = ctx.getSharedPreferences("m3u", Context.MODE_PRIVATE)
 
     fun sources(): List<Source> {
