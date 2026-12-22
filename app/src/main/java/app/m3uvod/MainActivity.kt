@@ -113,7 +113,13 @@ fun App(store: Store) {
 
         val shown = if (group.isEmpty()) pool else pool.filter { it.group == group }
         when {
-            store.sources().isEmpty() -> Empty("Nessuna lista.\nTocca ⚙ per aggiungerne una (URL, file o testo).")
+            store.sources().isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Nessuna lista.\nTocca ⚙ per aggiungerne una (URL, file o testo).", color = Color.Gray)
+                    Button({ store.addUrl("Canali gratuiti Italia", Store.DEFAULT_URL); reload() }) { Text("Aggiungi canali gratuiti italiani") }
+                    Text("Lista pubblica della community iptv-org (flussi liberamente accessibili). La disponibilità dei canali può variare.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             tab == 2 && show == null && q.isEmpty() -> {
                 val shows = shown.groupBy { it.show }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
                 if (shows.isEmpty()) Empty("Vuoto") else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
