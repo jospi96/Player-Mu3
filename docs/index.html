@@ -119,9 +119,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // ---------- render ----------
-const TABS=[['live','Canali'],['movie','Film'],['series','Serie'],['fav','★ Preferiti'],['cont','Continua']];
+const TABS=[['live','Canali'],['movie','Film'],['series','Serie'],['fav','★ Preferiti'],['cont','Continua']].concat(window.desktop?[['web','Web']]:[]);
 function render(){
   $('tabs').innerHTML=TABS.map(([k,n])=>`<button class="${state.tab===k?'on':''}" data-tab="${k}">${n}</button>`).join('');
+  if(state.tab==='web'){$('groups').innerHTML='';return webHome()}
   const q=state.q.toLowerCase();
   let pool=items.filter(i=>(!q||i.name.toLowerCase().includes(q)||(i.show||'').toLowerCase().includes(q)));
   const L=$('list'),G=$('groups');G.innerHTML='';
@@ -164,6 +165,16 @@ function renderShow(eps){
   $('list').innerHTML=`<button class="back" id="back">← ${esc(state.series)}</button>`+list.map(e=>row(Object.assign({},e,{name:`E${e.e}${e.ep?' · '+e.ep:''}`}))).join('');
 }
 
+// ---------- Web (solo versione desktop) ----------
+async function webHome(){
+  const saved=await desktop.getSites();
+  const card=(n,u,sub,del)=>`<div class="item" data-web="${esc(u)}"><div class="ph"></div><div class="t"><b>${esc(n)}</b><small>${esc(sub)}</small></div>${del?`<button class="fav" data-delsite="${esc(u)}">✕</button>`:''}</div>`;
+  $('list').innerHTML=card('YouTube','https://www.youtube.com','Accedi con il tuo account Google')
+   +card('Prime Video','https://www.primevideo.com','Accedi con il tuo account Amazon')
+   +(saved.length?'<p class="msg">I tuoi collegamenti</p>':'')+saved.map(s=>card(s.name,s.url,s.url,true)).join('')
+   +'<p class="msg">Si aprono in una finestra con pubblicità e popup di terze parti bloccati (non su YouTube e Prime Video). Nel browser: 🔒 Blocca link, ★ Salva, collegamento sul desktop.</p><div style="display:flex;gap:8px"><input id="waddr" placeholder="https://…" style="flex:1"><button id="wgo" class="pri">Apri</button></div>';
+}
+
 // ---------- player ----------
 const v=$('v');let hls=null,curUrl=null,lastSave=0;
 async function play(it){
@@ -189,6 +200,9 @@ $('close').onclick=()=>{v.pause();v.removeAttribute('src');v.load();$('player').
 // ---------- events ----------
 document.addEventListener('click',e=>{
   const t=e.target;
+  if(t.dataset&&t.dataset.delsite){desktop.removeSite(t.dataset.delsite).then(render);return}
+  if(t.id==='wgo'){let u=$('waddr').value.trim();if(u){if(!/^https?:\/\//.test(u))u='https://'+u;desktop.openWeb(u)}return}
+  const wb=t.closest&&t.closest('[data-web]');if(wb){desktop.openWeb(wb.dataset.web);return}
   if(t.dataset.tab){state.tab=t.dataset.tab;state.group='';state.series=null;state.season=null;return render()}
   if(t.dataset.fav){favs.has(t.dataset.fav)?favs.delete(t.dataset.fav):favs.add(t.dataset.fav);save('favs',[...favs]);return render()}
   if(t.id==='back'){state.series=null;state.season=null;return render()}

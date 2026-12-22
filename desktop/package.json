@@ -16,7 +16,16 @@
   "build": {
     "appId": "app.m3uvod.desktop",
     "productName": "Lettore M3U",
-    "files": ["main.js", "app/**"],
-    "win": { "target": "portable", "artifactName": "lettore-m3u-windows.exe" }
+    "files": [
+      "main.js",
+      "preload.js",
+      "toolbar.html",
+      "toolbar-preload.js",
+      "app/**"
+    ],
+    "win": {
+      "target": "portable",
+      "artifactName": "lettore-m3u-windows.exe"
+    }
   }
 }

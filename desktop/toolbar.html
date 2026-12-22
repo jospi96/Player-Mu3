@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8"><title>Web</title>
+<style>
+ html,body{margin:0;height:52px;background:#0f1115;color:#e8eaed;font:14px system-ui,sans-serif;overflow:hidden;user-select:none}
+ body{display:flex;align-items:center;gap:6px;padding:0 8px}
+ button{background:#1a1d24;color:#e8eaed;border:1px solid #2c303a;border-radius:8px;padding:7px 11px;cursor:pointer;font:inherit}
+ button:hover{background:#262b36} button.on{background:#4f8cff;border-color:#4f8cff;color:#fff}
+ #t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#9aa3b2;padding:0 8px}
+</style>
+<button data-c="close" title="Chiudi">✕</button>
+<button data-c="back" title="Indietro">←</button>
+<button data-c="reload" title="Ricarica">⟳</button>
+<span id="t"></span>
+<button id="lock" data-c="lock" title="Blocca link: la pagina non può cambiare indirizzo né aprire popup; restano attivi solo player e menù a tendina">🔒 Blocca link</button>
+<button data-c="save" title="Salva nei collegamenti dell'app">★ Salva</button>
+<button data-c="desktop" title="Crea un collegamento sul desktop">Collegamento desktop</button>
+<button data-c="external" title="Apri nel browser di sistema">↗</button>
+<script>
+ document.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) webbar.cmd(c.dataset.c); });
+ webbar.onState(s => { document.getElementById('t').textContent = (s.title || '') + '  ' + (s.url || ''); document.getElementById('lock').classList.toggle('on', !!s.lock); });
+</script>
