@@ -63,7 +63,7 @@ class MainActivity : AppCompatActivity() {
 private data class NavItem(val label: String, val icon: ImageVector)
 private val NAV = listOf(
     NavItem("Canali", Icons.Default.LiveTv), NavItem("Film", Icons.Default.Movie),
-    NavItem("Serie", Icons.Default.VideoLibrary), NavItem("Preferiti", Icons.Default.Star), NavItem("Continua", Icons.Default.History),
+    NavItem("Serie", Icons.Default.VideoLibrary), NavItem("Preferiti", Icons.Default.Star), NavItem("Continua", Icons.Default.History), NavItem("Web", Icons.Default.Public),
 )
 private const val MAX_MULTI = 4
 
@@ -82,6 +82,7 @@ fun App(store: Store) {
     var playing by remember { mutableStateOf<Entry?>(null) }
     var showSources by remember { mutableStateOf(false) }
     var multiOpen by remember { mutableStateOf(false) }
+    var webUrl by remember { mutableStateOf<String?>(null) }
     var srcFilter by remember { mutableStateOf("") }
     var queue by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var panel by remember { mutableStateOf(false) }
@@ -102,6 +103,7 @@ fun App(store: Store) {
     }
     LaunchedEffect(Unit) { reload() }
 
+    webUrl?.let { u -> WebScreen(u) { webUrl = null }; return }
     if (multiOpen && multi.isNotEmpty()) {
         MultiScreen(multi, onRemove = { multi.remove(it) }, onClose = { multiOpen = false })
         return
@@ -132,7 +134,7 @@ fun App(store: Store) {
         1 -> base.filter { it.kind == Kind.MOVIE }
         2 -> base.filter { it.kind == Kind.SERIES }
         3 -> base.filter { it.url in favs }
-        else -> {
+        4 -> {
             // Continua: film a metà e, per ogni serie, l'episodio in corso o il successivo se l'ultimo è finito
             val movies = base.filter { it.kind == Kind.MOVIE && (prog[it.url]?.pos ?: 0) > 5000 && !isDone(prog[it.url]) }
                 .map { it to prog[it.url]!!.at }
@@ -143,6 +145,7 @@ fun App(store: Store) {
             }
             (movies + shows).sortedByDescending { it.second }.map { it.first }
         }
+        else -> emptyList()
     }
     val groups = if (tab in 0..2) pool.map { it.group }.filter { it.isNotEmpty() }.distinct().sorted() else emptyList()
     val shown = if (group.isEmpty()) pool else pool.filter { it.group == group }
@@ -178,6 +181,7 @@ fun App(store: Store) {
                     if (groups.isNotEmpty() && show == null) GroupPicker(groups, group) { group = it }
 
                     when {
+                        tab == 5 -> WebHome { webUrl = it }
                         !hasSources -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Default.VideoLibrary, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
