@@ -154,7 +154,6 @@ fun App(store: Store) {
                     )
                     if (groups.isNotEmpty() && show == null) GroupPicker(groups, group) { group = it }
 
-<<<<<<< HEAD
                     when {
                         !hasSources -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -162,6 +161,8 @@ fun App(store: Store) {
                                 Text("Nessuna lista", style = MaterialTheme.typography.titleMedium)
                                 Text("Aggiungi una lista M3U/M3U8 (URL o file) per vedere canali, film e serie.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button({ showSources = true }) { Text("Aggiungi una lista") }
+                                OutlinedButton({ store.addUrl("Canali gratuiti Italia", Store.DEFAULT_URL); reload() }) { Text("Aggiungi canali gratuiti italiani") }
+                                Text("Lista pubblica della community iptv-org. I singoli flussi non sono verificati e la disponibilità può variare.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         tab == 2 && show == null && q.isEmpty() -> {
@@ -190,22 +191,6 @@ fun App(store: Store) {
                             PosterCard(e, e.name, e.group, fraction(p), e.url in favs, { playing = e }, { favs = store.toggleFav(e.url) })
                         }
                         else -> EntryList(shown.take(400), favs, prog, multi, { favs = store.toggleFav(it.url) }, { playing = it }, ::toggleMulti)
-=======
-        val shown = if (group.isEmpty()) pool else pool.filter { it.group == group }
-        when {
-            store.sources().isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Nessuna lista.\nTocca ⚙ per aggiungerne una (URL, file o testo).", color = Color.Gray)
-                    Button({ store.addUrl("Canali gratuiti Italia", Store.DEFAULT_URL); reload() }) { Text("Aggiungi canali gratuiti italiani") }
-                    Text("Lista pubblica della community iptv-org (flussi liberamente accessibili). La disponibilità dei canali può variare.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            tab == 2 && show == null && q.isEmpty() -> {
-                val shows = shown.groupBy { it.show }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
-                if (shows.isEmpty()) Empty("Vuoto") else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(shows.entries.toList(), key = { it.key }) { (n, eps) ->
-                        Row(eps.first(), n, "${eps.size} episodi", null, false, {}, { show = n })
->>>>>>> parent of 63153d2 (Rimuove la lista predefinita presa in blocco (non verificabile canale per canale))
                     }
                 }
             }
