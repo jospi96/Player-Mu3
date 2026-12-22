@@ -23,6 +23,9 @@ object M3uParser {
     private val liveWords = Regex("""\b(live|tv|canali)""")
     private val videoExt = Regex("""\.(mp4|mkv|avi|mov|webm|m4v)(\?|$)""")
 
+    /** Scarta i flussi segnalati come geo-bloccati dalla lista di origine (non riproducibili senza aggirare il blocco). */
+    private fun blocked(name: String) = name.contains("geo-blocked", ignoreCase = true)
+
     fun parse(text: String): List<Entry> {
         val out = ArrayList<Entry>()
         var name = ""; var logo = ""; var group = ""; var pending = false
@@ -38,7 +41,8 @@ object M3uParser {
             } else if (l.startsWith("#EXTGRP:")) {
                 if (group.isEmpty()) group = l.removePrefix("#EXTGRP:").trim()
             } else if (!l.startsWith("#")) {
-                out += classify(if (pending) name else l, l, logo, group)
+                val n = if (pending) name else l
+                if (!blocked(n)) out += classify(n, l, logo, group)
                 pending = false; name = ""; logo = ""; group = ""
             }
         }
