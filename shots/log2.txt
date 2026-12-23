@@ -1,0 +1,19 @@
+--------- beginning of kernel
+--------- beginning of main
+--------- beginning of system
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal: Playback error
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:736)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:708)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:223)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:   Caused by: androidx.media3.datasource.HttpDataSource$InvalidResponseCodeException: Response code: 403
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.datasource.DefaultHttpDataSource.open(DefaultHttpDataSource.java:397)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:275)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:86)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1045)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:421)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-23 00:08:26.515  2177  2587 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:923)

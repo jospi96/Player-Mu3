@@ -1,0 +1,12 @@
+TESTI: Chiudi | Pagina di prova | Blocca link | Ricarica | Altro
+FAIL redirect via script ignorato (3s)
+TESTI: Chiudi | Pagina di prova | Blocca link | Ricarica | Altro | Pagina di prova | PAGINA PROVA | Link esterno | Link esterno | Apri popup | Annuncio finto | Scelta A | Unable to play media. | play | elapsed time: 0:00 | unmute | enter full screen | show more media controls | video time scrubber 0:00 / 0:00 | VIDEO | STATO:
+OK   link bloccato
+TESTI: Chiudi | Pagina di prova | Blocca link | Ricarica | Altro | Pagina di prova | PAGINA PROVA | Link esterno | Link esterno | Apri popup | Annuncio finto | Scelta A | Unable to play media. | play | elapsed time: 0:00 | unmute | enter full screen | show more media controls | video time scrubber 0:00 / 0:00 | VIDEO | STATO:
+OK   popup bloccato
+TESTI: Chiudi | Pagina di prova | Blocca link | Ricarica | Altro | Pagina di prova | PAGINA PROVA | Link esterno | Link esterno | Apri popup | Annuncio finto | Scelta A | Unable to play media. | play | elapsed time: 0:00 | unmute | enter full screen | show more media controls | video time scrubber 0:00 / 0:00 | VIDEO | STATO:
+OK   annuncio non cliccabile
+TESTI: Chiudi | Pagina di prova | Blocca link | Ricarica | Altro | Pagina di prova | PAGINA PROVA | Link esterno | Link esterno | Apri popup | Annuncio finto | Scelta B | Unable to play media. | play | elapsed time: 0:00 | unmute | enter full screen | show more media controls | video time scrubber 0:00 / 0:00 | VIDEO | STATO: SELECT=b
+OK   select utilizzabile
+TESTI: Chiudi | Altra | Blocca link | Ricarica | Altro | Altra | ALTRA PAGINA
+OK   senza blocco il link funziona
