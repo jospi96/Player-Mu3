@@ -17,6 +17,13 @@ jobs:
         working-directory: desktop
       - run: npm run dist
         working-directory: desktop
+      - name: Avvio di prova dell'exe
+        run: |
+          export M3U_SMOKE="$(pwd)/smoke.json"
+          ./desktop/dist/lettore-m3u-windows.exe &
+          for i in $(seq 1 60); do [ -f smoke.json ] && break; sleep 2; done
+          cat smoke.json || { echo "L'app non ha scritto il risultato"; exit 1; }
+          grep -q '"ok": true' smoke.json
       - name: Pubblica release Windows
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }

@@ -21,7 +21,21 @@ input,select,textarea,button{font:inherit;color:var(--fg);background:var(--card)
 button{cursor:pointer}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 #player{position:sticky;top:0;background:#000;display:none;z-index:5}
 #player video{width:100%;max-height:45vh;background:#000;display:block}
-#now{padding:6px 12px;font-size:14px;color:var(--mut);display:flex;justify-content:space-between;gap:8px}
+#now .btns{display:flex;gap:6px;flex:none}#now button{padding:2px 9px}
+#player:fullscreen{display:flex;flex-direction:column}#player:fullscreen video{max-height:none;flex:1;min-height:0}
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(360px,82vw);background:rgba(11,13,18,.9);z-index:20;display:none;flex-direction:column;padding:8px;gap:6px}
+#panel .ph2{display:flex;gap:6px}#panel .ph2 input{flex:1;min-width:0}#panel select{width:100%}
+#pl{flex:1;overflow-y:auto}.pi{padding:9px 8px;border-radius:8px;cursor:pointer}.pi:hover{background:#1a1d24}.pi.cur b{color:var(--acc)}
+.pi b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pi small{color:var(--mut)}
+#lockov{position:fixed;inset:0;z-index:30;display:none}
+#unlock{position:fixed;top:12px;right:12px;background:rgba(0,0,0,.55);color:#fff;touch-action:none}
+#multi{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+#multi header{padding:6px 10px;gap:10px}#mgrid{flex:1;display:grid;gap:3px;min-height:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));grid-auto-rows:1fr}
+.tile{position:relative;background:#111;border:2px solid transparent;border-radius:8px;overflow:hidden;min-height:0}.tile.aud{border-color:var(--acc)}
+.tile video{width:100%;height:100%;object-fit:contain;display:block}.tile .lb{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px;font-size:13px}
+.tile .x{position:absolute;right:4px;top:4px;padding:2px 8px}
+#mopen{display:none}
+font-size:14px;color:var(--mut);display:flex;justify-content:space-between;gap:8px}
 #tabs{display:flex;gap:6px;padding:0 12px 8px;overflow-x:auto}
 #tabs button{white-space:nowrap;border-radius:20px;padding:7px 14px}
 #tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -45,8 +59,12 @@ dialog input,dialog textarea,dialog select{width:100%}
 </head>
 <body>
 <div id="player"><video id="v" controls playsinline webkit-playsinline autoplay></video>
-<div id="now"><span id="nowt"></span><button id="close" style="padding:2px 10px">✕</button></div></div>
-<header><input id="q" type="search" placeholder="Cerca…"><button id="cfg">☰ Liste</button></header>
+<div id="now"><span id="nowt"></span><span class="btns"><button id="blist" title="Elenco con ricerca e categorie">☰ Elenco</button><button id="bcast" title="Trasmetti a un dispositivo in rete">📡</button><button id="bfs" title="Schermo intero">⛶</button><button id="block" title="Blocca lo schermo">🔒</button><button id="close">✕</button></span></div>
+<div id="panel"><div class="ph2"><input id="pq" type="search" placeholder="Cerca nome o categoria"><button id="pclose" title="Chiudi elenco">✕</button></div><select id="pg"></select><div id="pl"></div></div>
+<div id="lockov"><button id="unlock">🔓 tieni premuto per sbloccare</button></div></div>
+<div id="multi"><header><button id="mclose">←</button><b>Multi-visione</b><small id="mhint" style="color:var(--mut)">Clic su un riquadro per ascoltarne l'audio</small></header><div id="mgrid"></div></div>
+<dialog id="castdlg"><h3 style="margin:0 0 8px">Trasmetti a…</h3><div id="castlist">Ricerca dispositivi…</div><div class="row"><button id="caststop">Ferma</button><button id="castclose">Chiudi</button></div></dialog>
+<header><input id="q" type="search" placeholder="Cerca…"><button id="mopen">▦</button><button id="cfg">☰ Liste</button></header>
 <div id="tabs"></div>
 <div id="groups"></div>
 <main id="list"></main>
@@ -124,7 +142,7 @@ function render(){
   $('tabs').innerHTML=TABS.map(([k,n])=>`<button class="${state.tab===k?'on':''}" data-tab="${k}">${n}</button>`).join('');
   if(state.tab==='web'){$('groups').innerHTML='';return webHome()}
   const q=state.q.toLowerCase();
-  let pool=items.filter(i=>(!q||i.name.toLowerCase().includes(q)||(i.show||'').toLowerCase().includes(q)));
+  let pool=items.filter(i=>(!q||i.name.toLowerCase().includes(q)||(i.show||'').toLowerCase().includes(q)||(i.group||'').toLowerCase().includes(q)));
   const L=$('list'),G=$('groups');G.innerHTML='';
   if(!lists.length){L.innerHTML='<div class="empty">Nessuna lista.<br>Tocca “☰ Liste” per aggiungerne una (URL, file o testo).</div>';return}
   if(state.tab==='fav')pool=pool.filter(i=>favs.has(i.url));
@@ -155,7 +173,7 @@ function thumb(i){return i.logo?`<img loading="lazy" src="${esc(i.logo)}" alt=""
 function row(i){
   const p=prog[i.url],pct=p&&p.d?Math.min(100,p.t/p.d*100):0;
   const sub=i.type==='series'?`S${i.s} E${i.e} · ${esc(i.show)}`:esc(i.group);
-  return `<div class="item" data-url="${esc(i.url)}">${thumb(i)}<div class="t"><b>${esc(i.name)}</b><small>${sub}</small>${pct>1?`<div class="bar"><i style="width:${pct}%"></i></div>`:''}</div><button class="fav ${favs.has(i.url)?'on':''}" data-fav="${esc(i.url)}">★</button></div>`;
+  return `<div class="item" data-url="${esc(i.url)}">${thumb(i)}<div class="t"><b>${esc(i.name)}</b><small>${sub}</small>${pct>1?`<div class="bar"><i style="width:${pct}%"></i></div>`:''}</div>${i.type==='live'?`<button class="fav ${multi.includes(i.url)?'on':''}" title="Aggiungi alla multi-visione" data-multi="${esc(i.url)}">▦</button>`:''}<button class="fav ${favs.has(i.url)?'on':''}" data-fav="${esc(i.url)}">★</button></div>`;
 }
 function renderShow(eps){
   const seasons=[...new Set(eps.map(e=>e.s))].sort((a,b)=>a-b);
@@ -176,15 +194,37 @@ async function webHome(){
 }
 
 // ---------- player ----------
-const v=$('v');let hls=null,curUrl=null,lastSave=0;
-async function play(it){
+const v=$('v');let hls=null,curUrl=null,lastSave=0,ctx=[],pq='',pg='',multi=[];
+async function loadHls(){if(window.Hls)return;await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)}).catch(()=>{})}
+// buffer ampio e recupero automatico degli errori di rete/decodifica
+async function attach(el,url,live,small){
+  const isHls=/\.m3u8?(\?|$)/i.test(url)||live;
+  if(isHls&&!el.canPlayType('application/vnd.apple.mpegurl')){
+    await loadHls();
+    if(window.Hls&&Hls.isSupported()){
+      const h=new Hls({maxBufferLength:small?10:30,maxMaxBufferLength:small?20:90,backBufferLength:small?0:30,capLevelToPlayerSize:!!small,fragLoadingMaxRetry:6,manifestLoadingMaxRetry:6});
+      h.on(Hls.Events.ERROR,(_e,d)=>{if(!d.fatal)return;if(d.type===Hls.ErrorTypes.NETWORK_ERROR)h.startLoad();else if(d.type===Hls.ErrorTypes.MEDIA_ERROR)h.recoverMediaError();else h.destroy()});
+      h.loadSource(url);h.attachMedia(el);return h;
+    }
+  }
+  el.src=url;return null;
+}
+function ctxFor(x){return x.type==='series'?items.filter(i=>i.type==='series'&&i.show===x.show).sort((a,b)=>a.s-b.s||a.e-b.e):items.filter(i=>i.type===x.type)}
+function buildPanel(){
+  const gs=[...new Set(ctx.map(i=>i.group).filter(Boolean))].sort();
+  $('pg').innerHTML='<option value="">Tutte le categorie</option>'+gs.map(g=>`<option ${g===pg?'selected':''} value="${esc(g)}">${esc(g)}</option>`).join('');
+  listPanel();
+}
+function listPanel(){
+  const k=pq.trim().toLowerCase();
+  const l=ctx.filter(i=>(!pg||i.group===pg)&&(!k||i.name.toLowerCase().includes(k)||i.group.toLowerCase().includes(k)||(i.show||'').toLowerCase().includes(k))).slice(0,300);
+  $('pl').innerHTML=l.map(i=>`<div class="pi ${i.url===curUrl?'cur':''}" data-pick="${esc(i.url)}"><b>${esc(i.name)}</b><small>${esc(i.group)}</small></div>`).join('')||'<p class="msg">Nessun risultato</p>';
+}
+async function play(it,keepCtx){
   curUrl=it.url;$('player').style.display='block';$('nowt').textContent=it.name;
+  if(!keepCtx){ctx=ctxFor(it);pq='';pg='';$('pq').value='';buildPanel()}else listPanel();
   if(hls){hls.destroy();hls=null}
-  const isHls=/\.m3u8?(\?|$)/i.test(it.url)||it.type==='live';
-  if(isHls&&!v.canPlayType('application/vnd.apple.mpegurl')){
-    if(!window.Hls){await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)}).catch(()=>{})}
-    if(window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(it.url);hls.attachMedia(v)}else v.src=it.url;
-  }else v.src=it.url;
+  hls=await attach(v,it.url,it.type==='live');
   const p=prog[it.url];
   if(p&&it.type!=='live'&&p.t>5)v.addEventListener('loadedmetadata',()=>{v.currentTime=Math.max(0,p.t-3)},{once:true});
   v.play().catch(()=>{});
@@ -195,11 +235,57 @@ v.addEventListener('timeupdate',()=>{
   prog[curUrl]={t:v.currentTime,d:v.duration,at:Date.now()};save('prog',prog);
 });
 v.addEventListener('error',()=>{$('nowt').textContent='Errore di riproduzione (flusso non raggiungibile o formato non supportato)'});
-$('close').onclick=()=>{v.pause();v.removeAttribute('src');v.load();$('player').style.display='none';curUrl=null};
+$('close').onclick=()=>{v.pause();v.removeAttribute('src');v.load();$('player').style.display='none';$('panel').style.display='none';curUrl=null};
+$('blist').onclick=()=>{const p=$('panel');p.style.display=p.style.display==='flex'?'none':'flex'};
+$('pclose').onclick=()=>{$('panel').style.display='none'};
+$('pq').oninput=e=>{pq=e.target.value;listPanel()};
+$('pg').onchange=e=>{pg=e.target.value;listPanel()};
+$('pl').onclick=e=>{const r=e.target.closest('[data-pick]');if(!r)return;const x=items.find(i=>i.url===r.dataset.pick);if(x)play(x,true)};
+$('bfs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():$('player').requestFullscreen&&$('player').requestFullscreen().catch(()=>{})};
+// blocco schermo: assorbe ogni tocco; si sblocca tenendo premuto
+$('block').onclick=()=>{$('lockov').style.display='block'};
+{let tm;const u=$('unlock');
+ u.addEventListener('pointerdown',()=>{tm=setTimeout(()=>{$('lockov').style.display='none'},800)});
+ for(const ev of ['pointerup','pointerleave','pointercancel'])u.addEventListener(ev,()=>clearTimeout(tm));
+ $('lockov').addEventListener('contextmenu',e=>e.preventDefault());}
+// trasmissione: DLNA/UPnP nell'app desktop (TV e speaker in rete), Remote Playback nei browser che lo supportano
+$('bcast').onclick=async()=>{
+  if(window.desktop&&desktop.discover){
+    $('castdlg').showModal();$('castlist').textContent='Ricerca dispositivi…';
+    const l=await desktop.discover();
+    $('castlist').innerHTML=l.length?l.map(d=>`<div class="pl"><span>${esc(d.name||'Dispositivo')}</span><button data-cast="${esc(d.control)}">Trasmetti</button></div>`).join(''):'Nessun dispositivo trovato sulla rete (TV, speaker o ricevitori UPnP/DLNA).';
+  }else if(v.remote&&v.remote.prompt){v.remote.prompt().catch(()=>{})}
+  else $('nowt').textContent='Trasmissione non supportata da questo browser';
+};
+$('castclose').onclick=()=>$('castdlg').close();
+$('caststop').onclick=()=>{window.desktop&&desktop.stopCast&&desktop.stopCast()};
+$('castlist').onclick=async e=>{const b=e.target.closest('[data-cast]');if(!b||!curUrl)return;b.textContent='…';const r=await desktop.cast(b.dataset.cast,curUrl);b.textContent=r&&r.ok?'In riproduzione ✓':'Errore';if(r&&r.ok)v.pause()};
+// multi-visione: fino a 4 canali, l'audio è di un solo riquadro
+let mh=[];
+function mUpdate(){const b=$('mopen');b.style.display=multi.length?'inline-block':'none';b.textContent='▦ '+multi.length}
+async function openMulti(){
+  v.pause();$('multi').style.display='flex';const g=$('mgrid');g.innerHTML='';mh.forEach(h=>h&&h.destroy());mh=[];
+  let aud=multi[0];
+  const sel=()=>g.querySelectorAll('.tile').forEach(t=>{const on=t.dataset.u===aud;t.classList.toggle('aud',on);t.querySelector('video').muted=!on});
+  for(const u of multi){
+    const it=items.find(i=>i.url===u);if(!it)continue;
+    const t=document.createElement('div');t.className='tile';t.dataset.u=u;
+    t.innerHTML=`<video playsinline autoplay muted></video><span class="lb">${esc(it.name)}</span><button class="x" data-mx="${esc(u)}">✕</button>`;
+    g.appendChild(t);
+    t.onclick=e=>{if(e.target.dataset.mx){multi=multi.filter(x=>x!==u);save2();closeMulti();if(multi.length)openMulti();else render();return}aud=u;sel()};
+    attach(t.querySelector('video'),u,true,true).then(h=>{mh.push(h);t.querySelector('video').play().catch(()=>{})});
+  }
+  sel();
+}
+function save2(){mUpdate()}
+function closeMulti(){mh.forEach(h=>h&&h.destroy());mh=[];$('mgrid').innerHTML='';$('multi').style.display='none'}
+$('mclose').onclick=()=>{closeMulti();render()};
+$('mopen').onclick=openMulti;
 
 // ---------- events ----------
 document.addEventListener('click',e=>{
   const t=e.target;
+  if(t.dataset&&t.dataset.multi){const u=t.dataset.multi;multi.includes(u)?multi=multi.filter(x=>x!==u):multi.length<4&&multi.push(u);mUpdate();return render()}
   if(t.dataset&&t.dataset.delsite){desktop.removeSite(t.dataset.delsite).then(render);return}
   if(t.id==='wgo'){let u=$('waddr').value.trim();if(u){if(!/^https?:\/\//.test(u))u='https://'+u;desktop.openWeb(u)}return}
   const wb=t.closest&&t.closest('[data-web]');if(wb){desktop.openWeb(wb.dataset.web);return}
